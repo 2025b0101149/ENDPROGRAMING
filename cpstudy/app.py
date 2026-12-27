@@ -3,13 +3,13 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, QTimer, Qt
-from PySide6.QtGui import QColor, QFont, QIcon, QPixmap, QSyntaxHighlighter, QTextCharFormat, QTextDocument
+from PySide6.QtGui import QColor, QFont, QIcon, QPixmap, QShortcut, QKeySequence, QSyntaxHighlighter, QTextCharFormat, QTextDocument
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QPlainTextEdit, QTextBrowser, QTabWidget, QComboBox,
     QSplitter, QFileDialog, QLineEdit, QListWidget, QListWidgetItem,
-    QMessageBox, QInputDialog, QTableWidget, QTableWidgetItem,
+    QMessageBox, QInputDialog, QTableWidget, QTableWidgetItem, QProgressBar,
 )
 from . import core
 
@@ -55,6 +55,8 @@ class Highlight(QSyntaxHighlighter):
 
 def button(label, callback, layout):
     widget = QPushButton(label)
+    if label in ("Run code", "Explain", "Solution", "Search"):
+        widget.setObjectName("primary")
     widget.clicked.connect(callback)
     layout.addWidget(widget)
     return widget
@@ -70,7 +72,7 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("ENDPROGRAMING")
-        self.resize(1200, 820)
+        self.resize(1360, 860)
         self.pool = QThreadPool.globalInstance()
         self.jobs = set()
         self.progress = core.Progress()
@@ -82,30 +84,94 @@ class Window(QMainWindow):
         self.timer.timeout.connect(self.tick)
         self.tabs = QTabWidget()
         container = QWidget()
-        outer = QVBoxLayout(container)
+        shell = QHBoxLayout(container)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(205)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(14, 20, 14, 18)
         root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
         brand = QLabel()
-        brand.setPixmap(QPixmap(str(root / "assets" / "logo.svg")).scaledToHeight(65, Qt.TransformationMode.SmoothTransformation)
-                        if (root / "assets" / "logo.svg").exists() else QPixmap())
-        outer.addWidget(brand)
+        brand.setPixmap(QPixmap(str(root / "assets" / "icon.png")).scaled(48, 48, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        side.addWidget(brand)
+        title = QLabel("ENDPROGRAMING")
+        title.setObjectName("section")
+        side.addWidget(title)
+        subtitle = QLabel("CODING STUDIO")
+        subtitle.setObjectName("eyebrow")
+        side.addWidget(subtitle)
+        side.addSpacing(24)
+        self.navigation = QListWidget()
+        self.navigation.setObjectName("navigation")
+        self.navigation.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.navigation.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.navigation.addItems(["01   Workspace", "02   Problem search", "03   Progress", "04   Study guide"])
+        self.navigation.setFixedHeight(225)
+        side.addWidget(self.navigation)
+        side.addStretch()
+        tip = QLabel("STUDY TIP\nStart with a hint, then try your own solution.")
+        tip.setObjectName("muted")
+        tip.setWordWrap(True)
+        side.addWidget(tip)
+        main = QWidget()
+        outer = QVBoxLayout(main)
+        outer.setContentsMargins(20, 16, 20, 12)
+        self.heading = QLabel("Study workspace")
+        self.heading.setObjectName("heading")
+        outer.addWidget(self.heading)
+        self.subheading = QLabel("Practice, run code and learn with your AI tutor.")
+        self.subheading.setObjectName("muted")
+        outer.addWidget(self.subheading)
+        outer.addSpacing(8)
+        self.tabs.tabBar().hide()
         outer.addWidget(self.tabs)
+        shell.addWidget(sidebar)
+        shell.addWidget(main, 1)
+        self.navigation.currentRowChanged.connect(self.navigate)
         self.setCentralWidget(container)
         self.workspace()
         self.discovery()
         self.history()
         self.guide()
+        self.navigation.setCurrentRow(0)
+        self.busy = QProgressBar()
+        self.busy.setRange(0, 0)
+        self.busy.setMaximumWidth(120)
+        self.busy.hide()
+        self.statusBar().addPermanentWidget(self.busy)
+        self.run_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
+        self.run_shortcut.activated.connect(self.run)
+        self.search_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
+        self.search_shortcut.activated.connect(lambda: self.navigation.setCurrentRow(1))
         self.statusBar().showMessage("Ready · Start with the sample or import a problem.")
+
+    def navigate(self, index):
+        if index < 0:
+            return
+        self.tabs.setCurrentIndex(index)
+        titles = ["Study workspace", "Discover problems", "Learning progress", "Study guide"]
+        descriptions = ["Practice, run code and learn with your AI tutor.",
+                        "Find challenges by topic or explore competitive platforms.",
+                        "Review your sessions and identify topics to revisit.",
+                        "Follow a guided path through your practice session."]
+        self.heading.setText(titles[index])
+        self.subheading.setText(descriptions[index])
 
     def task(self, function, success):
         job = Job(function)
         self.jobs.add(job)
+        self.busy.show()
         self.statusBar().showMessage("Working…")
         def done(value):
             self.jobs.discard(job)
+            self.busy.setVisible(bool(self.jobs))
             self.statusBar().showMessage("Done", 4000)
             success(value)
         def failed(message):
             self.jobs.discard(job)
+            self.busy.setVisible(bool(self.jobs))
             self.statusBar().showMessage("Operation failed", 5000)
             QMessageBox.warning(self, "Operation failed", message)
         job.signals.done.connect(done)
@@ -129,10 +195,14 @@ class Window(QMainWindow):
         layout.addWidget(split, 1)
         left = QWidget()
         ll = QVBoxLayout(left)
-        ll.addWidget(QLabel("Problem statement"))
+        problem_heading = QLabel("Problem statement")
+        problem_heading.setObjectName("section")
+        ll.addWidget(problem_heading)
         self.problem = QPlainTextEdit(core.SAMPLE)
         ll.addWidget(self.problem, 2)
-        ll.addWidget(QLabel("AI tutor"))
+        tutor_heading = QLabel("AI tutor  ·  Guided learning")
+        tutor_heading.setObjectName("section")
+        ll.addWidget(tutor_heading)
         actions = row(ll)
         for mode in ["Hint 1", "Hint 2", "Explain", "Solution", "Review code"]:
             button(mode, lambda checked=False, m=mode: self.ask(m), actions)
@@ -149,7 +219,12 @@ class Window(QMainWindow):
         right = QWidget()
         rl = QVBoxLayout(right)
         controls = row(rl)
+        editor_heading = QLabel("Code editor")
+        editor_heading.setObjectName("section")
+        rl.addWidget(editor_heading)
         self.language = QComboBox()
+        self.code_buffers = {"Python": "a, b = map(int, input().split())\nprint(a + b)\n"}
+        self.active_language = "Python"
         self.language.addItems(["Python", "C++"])
         self.language.currentTextChanged.connect(self.change_language)
         controls.addWidget(self.language)
@@ -176,8 +251,10 @@ class Window(QMainWindow):
         self.tabs.addTab(page, "Study workspace")
 
     def change_language(self, language):
-        self.editor.setPlainText("a, b = map(int, input().split())\nprint(a + b)\n" if language == "Python" else
-            "#include <iostream>\nusing namespace std;\nint main() {\n    long long a, b;\n    cin >> a >> b;\n    cout << a + b << '\\n';\n}\n")
+        self.code_buffers[self.active_language] = self.editor.toPlainText()
+        self.active_language = language
+        template = "#include <iostream>\nusing namespace std;\nint main() {\n    long long a, b;\n    cin >> a >> b;\n    cout << a + b << '\\n';\n}\n"
+        self.editor.setPlainText(self.code_buffers.get(language, template))
 
     def ai_settings(self):
         import os
@@ -278,7 +355,7 @@ class Window(QMainWindow):
             QMessageBox.information(self, "No text", "This PDF may be scanned. Paste its text manually.")
             return
         self.problem.setPlainText(value)
-        self.tabs.setCurrentIndex(0)
+        self.navigation.setCurrentRow(0)
 
     def export_pdf(self):
         path, _ = QFileDialog.getSaveFileName(self, "Export study notes", "study-notes.pdf", "PDF (*.pdf)")
@@ -435,6 +512,9 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("ENDPROGRAMING")
     root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    theme = root / "assets" / "theme.qss"
+    if theme.exists():
+        app.setStyleSheet(theme.read_text(encoding="utf-8"))
     icon = QIcon(str(root / "assets" / "icon.svg"))
     app.setWindowIcon(icon)
     window = Window()

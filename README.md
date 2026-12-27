@@ -1,5 +1,9 @@
 # ENDPROGRAMING
 
+Version 1.1 adds a dark desktop theme, sidebar navigation, live task indicators,
+and separate editor buffers for Python and C++. Use Ctrl+K to open problem search
+and Ctrl+Enter to run code in the workspace.
+
 ![ENDPROGRAMING logo](assets/logo.svg)
 
 A Windows-friendly desktop study workspace for competitive programming. Practice in Python or C++, import problem statements, and learn with a hint-first AI tutor.
