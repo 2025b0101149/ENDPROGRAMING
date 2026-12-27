@@ -1,10 +1,23 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from cpstudy import core
 
 
 class CoreTests(unittest.TestCase):
+    def test_local_tutor(self):
+        with patch.dict("os.environ", {"CPSTUDY_PROVIDER": "ollama", "CPSTUDY_LOCAL_MODEL": "test:3b"}), \
+             patch.object(core, "local_models", return_value=["test:3b"]), \
+             patch.object(core, "ollama_request", return_value={"message": {"content": "A hint"}}) as request:
+            self.assertEqual(core.tutor("Sum", "Hint 1"), "A hint")
+            self.assertEqual(request.call_args.args[0], "/api/chat")
+
+    def test_missing_local_model(self):
+        with patch.dict("os.environ", {"CPSTUDY_PROVIDER": "ollama", "CPSTUDY_LOCAL_MODEL": "missing"}), \
+             patch.object(core, "local_models", return_value=[]):
+            with self.assertRaises(ValueError):
+                core.tutor("Sum", "Hint 1")
     def test_filter(self):
         items = [{"name": "Water Graph", "contestId": 123, "index": "A", "tags": ["graphs"]},
                  {"name": "Sum", "contestId": 456, "index": "B", "tags": ["math"]}]

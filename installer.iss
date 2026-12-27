@@ -1,5 +1,5 @@
 #define AppName "ENDPROGRAMING"
-#define AppVersion "1.2.0"
+#define AppVersion "1.3.0"
 [Setup]
 SetupIconFile=assets\icon.ico
 AppId={{4F8E0238-45E8-4A47-BDA9-C2308D85BCE2}

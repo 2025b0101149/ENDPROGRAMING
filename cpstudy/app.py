@@ -280,7 +280,21 @@ class Window(QMainWindow):
     def settings_page(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.addWidget(QLabel("OpenAI connection"))
+        layout.addWidget(QLabel("AI provider"))
+        self.provider = QComboBox()
+        self.provider.addItems(["Ollama (local, no key)", "OpenAI (API key)"])
+        layout.addWidget(self.provider)
+        help_local = QLabel('<a href="https://ollama.com/download/windows">Install Ollama for Windows</a> · Open Ollama after installation.')
+        help_local.setOpenExternalLinks(True)
+        layout.addWidget(help_local)
+        layout.addWidget(QLabel("Local model"))
+        self.local_model = QComboBox()
+        self.local_model.setEditable(True)
+        self.local_model.addItem("qwen2.5-coder:3b")
+        layout.addWidget(self.local_model)
+        local_controls = row(layout)
+        button("Find installed models", self.find_models, local_controls)
+        button("Download local model", self.download_model, local_controls)
         help_link = QLabel('<a href="https://platform.openai.com/api-keys">Create an OpenAI API key</a> · API usage may incur charges.')
         help_link.setOpenExternalLinks(True)
         layout.addWidget(help_link)
@@ -295,20 +309,48 @@ class Window(QMainWindow):
         controls = row(layout)
         button("Apply settings", self.apply_settings, controls)
         button("Test connection", self.test_connection, controls)
-        self.connection_status = QLabel("Enter a key and apply settings. Keys are kept for this session.")
+        self.connection_status = QLabel("Local AI is selected by default. Install Ollama and download a model, then test the connection.")
         self.connection_status.setWordWrap(True)
         layout.addWidget(self.connection_status)
         layout.addStretch()
         self.tabs.addTab(page, "AI settings")
+        self.provider.currentIndexChanged.connect(self.update_provider)
+        self.update_provider()
+
+    def update_provider(self):
+        local = self.provider.currentIndex() == 0
+        self.local_model.setEnabled(local)
+        self.key_field.setEnabled(not local)
+        self.model_field.setEnabled(not local)
 
     def apply_settings(self):
         import os
+        os.environ["CPSTUDY_PROVIDER"] = "ollama" if self.provider.currentIndex() == 0 else "openai"
+        os.environ["CPSTUDY_LOCAL_MODEL"] = self.local_model.currentText().strip()
         if self.key_field.text().strip():
             os.environ["OPENAI_API_KEY"] = self.key_field.text().strip()
             self.key_field.clear()
         if self.model_field.text().strip():
             os.environ["CPSTUDY_MODEL"] = self.model_field.text().strip()
         self.connection_status.setText("Settings applied for this session. Test the connection to verify.")
+
+    def find_models(self):
+        def show(models):
+            self.local_model.clear()
+            self.local_model.addItems(models or ["qwen2.5-coder:3b"])
+            self.connection_status.setText("Installed local models: " + (", ".join(models) or "none"))
+        self.task(core.local_models, show, lambda e: self.connection_status.setText(e))
+
+    def download_model(self):
+        model = self.local_model.currentText().strip()
+        answer = QMessageBox.question(self, "Download model",
+            f"Download {model}? Model downloads can require several GB of disk space.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.connection_status.setText("Downloading model. This may take several minutes…")
+        self.task(lambda: core.pull_local_model(model),
+                  lambda s: self.connection_status.setText("Download: " + s),
+                  lambda e: self.connection_status.setText(e))
 
     def test_connection(self):
         self.apply_settings()

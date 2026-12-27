@@ -1,5 +1,14 @@
 # ENDPROGRAMING
 
+## Local AI without an API key
+
+Install and open [Ollama for Windows](https://ollama.com/download/windows).
+In ENDPROGRAMING, open **AI settings**, keep Ollama selected, and choose
+**Download local model**. The default qwen2.5-coder:3b model needs disk space
+and RAM. After downloading, select **Test connection**, then use AI tutor.
+Local inference speed depends on your computer. OpenAI remains optional.
+Windows code execution now hides subprocess console windows.
+
 Version 1.2 separates Workspace, AI tutor, Problem search, Code tools,
 Progress and AI settings into dedicated sidebar sections. Open AI settings,
 enter your own API key, and select Test connection. The key is held in memory
