@@ -86,6 +86,15 @@ def read_pdf(path):
     return "\n\n".join(page.extract_text() or "" for page in reader.pages).strip()
 
 
+def test_ai():
+    from openai import OpenAI
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise ValueError("Enter your OpenAI API key in AI settings first.")
+    client = OpenAI(timeout=20, max_retries=0)
+    client.models.retrieve(os.environ.get("CPSTUDY_MODEL", "gpt-5"))
+    return "Connection successful. The selected model is visible to your API account."
+
+
 def tutor(problem, mode, code="", error=""):
     from openai import OpenAI
     instructions = {
@@ -99,6 +108,8 @@ def tutor(problem, mode, code="", error=""):
     }
     if not problem.strip():
         raise ValueError("Enter a problem first.")
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise ValueError("Open AI settings and enter your OpenAI API key first.")
     client = OpenAI(timeout=90, max_retries=1)
     response = client.responses.create(
         model=os.environ.get("CPSTUDY_MODEL", "gpt-5"),

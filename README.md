@@ -1,5 +1,10 @@
 # ENDPROGRAMING
 
+Version 1.2 separates Workspace, AI tutor, Problem search, Code tools,
+Progress and AI settings into dedicated sidebar sections. Open AI settings,
+enter your own API key, and select Test connection. The key is held in memory
+for the current session. The test checks model visibility for your account.
+
 Version 1.1 adds a dark desktop theme, sidebar navigation, live task indicators,
 and separate editor buffers for Python and C++. Use Ctrl+K to open problem search
 and Ctrl+Enter to run code in the workspace.

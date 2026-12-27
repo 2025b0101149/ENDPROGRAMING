@@ -15,8 +15,8 @@ from . import core
 
 
 class Signals(QObject):
-    done = Signal(object)
-    failed = Signal(str)
+    done = Signal(object, object)
+    failed = Signal(object, str)
 
 
 class Job(QRunnable):
@@ -28,9 +28,9 @@ class Job(QRunnable):
     @Slot()
     def run(self):
         try:
-            self.signals.done.emit(self.function())
+            self.signals.done.emit(self, self.function())
         except Exception as exc:
-            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
+            self.signals.failed.emit(self, f"{type(exc).__name__}: {exc}")
 
 
 class Highlight(QSyntaxHighlighter):
@@ -75,6 +75,8 @@ class Window(QMainWindow):
         self.resize(1360, 860)
         self.pool = QThreadPool.globalInstance()
         self.jobs = set()
+        self.callbacks = {}
+        self.failure_callbacks = {}
         self.progress = core.Progress()
         self.last_output = ""
         self.last_result = ""
@@ -107,8 +109,8 @@ class Window(QMainWindow):
         self.navigation.setObjectName("navigation")
         self.navigation.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.navigation.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.navigation.addItems(["01   Workspace", "02   Problem search", "03   Progress", "04   Study guide"])
-        self.navigation.setFixedHeight(225)
+        self.navigation.addItems(["Workspace", "AI tutor", "Problem search", "Code tools", "Progress", "AI settings", "Study guide"])
+        self.navigation.setFixedHeight(365)
         side.addWidget(self.navigation)
         side.addStretch()
         tip = QLabel("STUDY TIP\nStart with a hint, then try your own solution.")
@@ -135,6 +137,13 @@ class Window(QMainWindow):
         self.discovery()
         self.history()
         self.guide()
+        self.ai_page()
+        self.code_page()
+        self.settings_page()
+        # Workspace, AI tutor, search, code tools, progress, settings, guide.
+        self.tabs.tabBar().moveTab(4, 1)
+        self.tabs.tabBar().moveTab(5, 3)
+        self.tabs.tabBar().moveTab(6, 5)
         self.navigation.setCurrentRow(0)
         self.busy = QProgressBar()
         self.busy.setRange(0, 0)
@@ -144,39 +153,52 @@ class Window(QMainWindow):
         self.run_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         self.run_shortcut.activated.connect(self.run)
         self.search_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
-        self.search_shortcut.activated.connect(lambda: self.navigation.setCurrentRow(1))
+        self.search_shortcut.activated.connect(lambda: self.navigation.setCurrentRow(2))
         self.statusBar().showMessage("Ready · Start with the sample or import a problem.")
 
     def navigate(self, index):
         if index < 0:
             return
         self.tabs.setCurrentIndex(index)
-        titles = ["Study workspace", "Discover problems", "Learning progress", "Study guide"]
-        descriptions = ["Practice, run code and learn with your AI tutor.",
-                        "Find challenges by topic or explore competitive platforms.",
-                        "Review your sessions and identify topics to revisit.",
+        titles = ["Study workspace", "AI tutor", "Discover problems", "Code tools", "Learning progress", "AI settings", "Study guide"]
+        descriptions = ["Enter or import your problem statement.", "Choose a learning mode for your current problem.",
+                        "Find challenges by topic or explore competitive platforms.", "Write, run and test your programs.",
+                        "Review your sessions and identify topics to revisit.", "Configure and test your API connection.",
                         "Follow a guided path through your practice session."]
         self.heading.setText(titles[index])
         self.subheading.setText(descriptions[index])
 
-    def task(self, function, success):
+    def task(self, function, success, failure=None):
         job = Job(function)
         self.jobs.add(job)
         self.busy.show()
         self.statusBar().showMessage("Working…")
-        def done(value):
-            self.jobs.discard(job)
-            self.busy.setVisible(bool(self.jobs))
-            self.statusBar().showMessage("Done", 4000)
-            success(value)
-        def failed(message):
-            self.jobs.discard(job)
-            self.busy.setVisible(bool(self.jobs))
-            self.statusBar().showMessage("Operation failed", 5000)
-            QMessageBox.warning(self, "Operation failed", message)
-        job.signals.done.connect(done)
-        job.signals.failed.connect(failed)
+        self.callbacks[job] = success
+        self.failure_callbacks[job] = failure
+        job.signals.done.connect(self.task_done, Qt.ConnectionType.QueuedConnection)
+        job.signals.failed.connect(self.task_failed, Qt.ConnectionType.QueuedConnection)
         self.pool.start(job)
+
+    @Slot(object, object)
+    def task_done(self, job, value):
+        self.jobs.discard(job)
+        callback = self.callbacks.pop(job)
+        self.failure_callbacks.pop(job, None)
+        self.busy.setVisible(bool(self.jobs))
+        self.statusBar().showMessage("Done", 4000)
+        callback(value)
+
+    @Slot(object, str)
+    def task_failed(self, job, message):
+        self.jobs.discard(job)
+        self.callbacks.pop(job, None)
+        failure = self.failure_callbacks.pop(job, None)
+        self.busy.setVisible(bool(self.jobs))
+        self.statusBar().showMessage("Operation failed", 5000)
+        if failure:
+            failure(message)
+        else:
+            QMessageBox.warning(self, "Operation failed", message)
 
     def workspace(self):
         page = QWidget()
@@ -191,15 +213,17 @@ class Window(QMainWindow):
         self.clock_label = QLabel("Practice timer")
         tools.addWidget(self.clock_label)
         button("Timer", self.start_timer, tools)
-        split = QSplitter(Qt.Orientation.Horizontal)
-        layout.addWidget(split, 1)
-        left = QWidget()
-        ll = QVBoxLayout(left)
+        ll = layout
         problem_heading = QLabel("Problem statement")
         problem_heading.setObjectName("section")
         ll.addWidget(problem_heading)
         self.problem = QPlainTextEdit(core.SAMPLE)
-        ll.addWidget(self.problem, 2)
+        ll.addWidget(self.problem, 1)
+        next_steps = row(layout)
+        button("Open AI tutor", lambda: self.navigation.setCurrentRow(1), next_steps)
+        button("Open code tools", lambda: self.navigation.setCurrentRow(3), next_steps)
+        self.ai_widget = QWidget()
+        ll = QVBoxLayout(self.ai_widget)
         tutor_heading = QLabel("AI tutor  ·  Guided learning")
         tutor_heading.setObjectName("section")
         ll.addWidget(tutor_heading)
@@ -215,9 +239,8 @@ class Window(QMainWindow):
         copyrow = row(ll)
         button("Copy answer", lambda: QApplication.clipboard().setText(self.last_output), copyrow)
         button("Load solution code", self.load_solution, copyrow)
-        split.addWidget(left)
-        right = QWidget()
-        rl = QVBoxLayout(right)
+        self.code_widget = QWidget()
+        rl = QVBoxLayout(self.code_widget)
         controls = row(rl)
         editor_heading = QLabel("Code editor")
         editor_heading.setObjectName("section")
@@ -246,9 +269,52 @@ class Window(QMainWindow):
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
         rl.addWidget(self.output, 2)
-        split.addWidget(right)
-        split.setSizes([590, 590])
         self.tabs.addTab(page, "Study workspace")
+
+    def ai_page(self):
+        self.tabs.addTab(self.ai_widget, "AI tutor")
+
+    def code_page(self):
+        self.tabs.addTab(self.code_widget, "Code tools")
+
+    def settings_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel("OpenAI connection"))
+        help_link = QLabel('<a href="https://platform.openai.com/api-keys">Create an OpenAI API key</a> · API usage may incur charges.')
+        help_link.setOpenExternalLinks(True)
+        layout.addWidget(help_link)
+        self.key_field = QLineEdit()
+        self.key_field.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key_field.setPlaceholderText("Enter your OpenAI API key")
+        layout.addWidget(self.key_field)
+        import os
+        self.model_field = QLineEdit(os.environ.get("CPSTUDY_MODEL", "gpt-5"))
+        layout.addWidget(QLabel("Model"))
+        layout.addWidget(self.model_field)
+        controls = row(layout)
+        button("Apply settings", self.apply_settings, controls)
+        button("Test connection", self.test_connection, controls)
+        self.connection_status = QLabel("Enter a key and apply settings. Keys are kept for this session.")
+        self.connection_status.setWordWrap(True)
+        layout.addWidget(self.connection_status)
+        layout.addStretch()
+        self.tabs.addTab(page, "AI settings")
+
+    def apply_settings(self):
+        import os
+        if self.key_field.text().strip():
+            os.environ["OPENAI_API_KEY"] = self.key_field.text().strip()
+            self.key_field.clear()
+        if self.model_field.text().strip():
+            os.environ["CPSTUDY_MODEL"] = self.model_field.text().strip()
+        self.connection_status.setText("Settings applied for this session. Test the connection to verify.")
+
+    def test_connection(self):
+        self.apply_settings()
+        self.connection_status.setText("Testing connection…")
+        self.task(core.test_ai, lambda result: self.connection_status.setText(result),
+                  lambda error: self.connection_status.setText("Connection failed: " + error))
 
     def change_language(self, language):
         self.code_buffers[self.active_language] = self.editor.toPlainText()
@@ -257,19 +323,7 @@ class Window(QMainWindow):
         self.editor.setPlainText(self.code_buffers.get(language, template))
 
     def ai_settings(self):
-        import os
-        from PySide6.QtWidgets import QLineEdit
-        key, ok = QInputDialog.getText(self, "AI settings", "OpenAI API key for this session",
-                                       QLineEdit.EchoMode.Password)
-        if not ok:
-            return
-        if key.strip():
-            os.environ["OPENAI_API_KEY"] = key.strip()
-        model, ok = QInputDialog.getText(self, "AI settings", "Model name",
-                                          text=os.environ.get("CPSTUDY_MODEL", "gpt-5"))
-        if ok and model.strip():
-            os.environ["CPSTUDY_MODEL"] = model.strip()
-        self.statusBar().showMessage("AI settings updated for this session", 4000)
+        self.navigation.setCurrentRow(5)
 
     def ask(self, mode):
         problem = self.problem.toPlainText()
