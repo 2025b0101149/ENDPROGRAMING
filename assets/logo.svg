@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="160" viewBox="0 0 720 160">
+  <defs>
+    <linearGradient id="g" x2="1" y2="1"><stop stop-color="#33e6bb"/><stop offset="1" stop-color="#5078ff"/></linearGradient>
+  </defs>
+  <rect x="4" y="4" width="152" height="152" rx="34" fill="#101a30"/>
+  <path d="M55 47 25 80 55 113 M105 47 135 80 105 113" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M69 48h29L78 73h23L63 116l11-34H58z" fill="#33e6bb"/>
+  <text x="180" y="97" font-family="Segoe UI,Arial,sans-serif" font-size="56" font-weight="800" letter-spacing="1" fill="#5078ff">ENDPROGRAMING</text>
+  <text x="184" y="129" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="600" letter-spacing="4" fill="#16a68e">COMPETITIVE CODING STUDIO</text>
+</svg>
